@@ -11,6 +11,7 @@ dependencies:
   - movingpandas
   - rasterio
   - rioxarray
+  - matplotlib-base
   - pyproj
   - shapely
   - gdal
@@ -23,4 +24,4 @@ dependencies:
   - deprecated
 
   - pip:
-    - "git+https://github.com/Omar-Chatila/cma_environment.git"
+    - "git+https://github.com/Omar-Chatila/cma_environment.git@a5ccc47f832a219f4c153d6b4e44378faed2f35a"

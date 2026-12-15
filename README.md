@@ -34,7 +34,7 @@ preserves the input trajectories and columns and adds:
 - `terrain`: numeric terrain code;
 - `terrain_name`: readable class name;
 - `grid_x` and `grid_y`: the location's cell in the per-animal discrete grid;
-- `utm_x`, `utm_y`, and `utm_crs` when **Add UTM conversion** is enabled.
+- `utm_x`, `utm_y`, and `utm_crs` automatically on every run.
 
 The UTM columns are useful only together: `utm_crs` identifies the CRS in which
 the row's `utm_x` and `utm_y` values are expressed.
@@ -80,19 +80,18 @@ The Planetary Computer provides discovery metadata through its public STAC API
 and signed access to the raster asset stored on Azure. The downloaded imagery
 remains an ESA WorldCover product; Planetary Computer is the access platform.
 
-### Add UTM conversion (`addUtm`)
+### Automatic projected coordinates
 
-When enabled, the App adds `utm_x`, `utm_y`, and `utm_crs`. For each animal it
-selects the WGS 84 UTM zone containing the spatial centre of that animal's
-track. All fixes belonging to that animal use the same UTM CRS, independently
-of every other animal.
+The App always requests `utm_x`, `utm_y`, and `utm_crs` from CMA. Each animal
+gets its own UTM CRS. Polar tracks use UPS instead; inspect `utm_crs` before
+interpreting the coordinates. Original geometry and the collection CRS remain
+unchanged. The cover source and metric projection are independent.
 
-The intermediate GeoTIFF must be projected before the discrete metric grid is
-created and before locations are sampled. Both modes first create or clip a
-raster in geographic WGS 84 coordinates (EPSG:4326), then reproject it in place
-to the local WGS 84 UTM CRS. Northern-hemisphere zones use EPSG:326xx and
-southern-hemisphere zones use EPSG:327xx, where `xx` is the UTM zone. This makes
-the per-animal grid calculations operate in metres rather than degrees.
+### Create land-cover plots (`plot`)
+
+Enabled by default. Returns `plots.zip` with one PNG per trajectory, showing
+classified cover, a class legend, and observed fixes in the raster's CRS.
+Plots can be created independently of **Keep GeoTIFF files**.
 
 ### Keep GeoTIFF files (`keepGeoTiffs`)
 
@@ -111,9 +110,9 @@ For each animal the App:
 1. transforms its extent to EPSG:4326 and adds a small spatial buffer;
 2. obtains detailed WorldCover data for **LOCAL**, or rasterizes packaged land
    polygons for **LONG_RANGE**;
-3. reprojects the GeoTIFF to the UTM zone selected from the raster centre;
+3. processes the cover raster in its actual CRS and chooses a UTM/UPS metric grid per animal;
 4. creates a regular discrete grid with a maximum dimension of 1,000 cells;
-5. samples the projected raster at every fix and adds the annotation columns.
+5. samples the raster at every fix and adds annotations and UTM/UPS coordinates.
 
 Natural Earth is a small-scale cartographic data set, so **LONG_RANGE** is
 appropriate for broad land/water context rather than fine coastline or small
@@ -136,3 +135,9 @@ reference year should be considered when interpreting results.
 Invalid settings, empty collections, invalid geometries, and annotation or
 raster-processing failures stop the App with an error instead of silently
 returning partially annotated tracks.
+
+## CMA dependency
+
+`environment.yml` pins the current `cma_environment` revision
+`a5ccc47f832a219f4c153d6b4e44378faed2f35a` for reproducible builds.
+Rebuild the conda environment to install this revision and plotting support.

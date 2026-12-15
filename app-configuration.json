@@ -1,6 +1,6 @@
 {
-  "app-name": "MoveApps Python SDK",
+  "app-name": "Environmental Land Cover Annotation",
   "range_type": "long_range",
-  "addUtm": "true",
-  "keepGeoTiffs": "false"
+  "keepGeoTiffs": false,
+  "plot": true
 }

@@ -82,7 +82,7 @@ class MyTestCase(unittest.TestCase):
             data=data,
             config={
                 "range_type": "local",
-                "addUtm": "false",
+                "plot": False,
                 "keepGeoTiffs": "false",
             },
         )
@@ -103,7 +103,7 @@ class MyTestCase(unittest.TestCase):
                     data=data,
                     config={
                         "range_type": "long_range",
-                        "addUtm": "false",
+                        "plot": False,
                         "keepGeoTiffs": "false",
                     },
                 )
@@ -115,7 +115,31 @@ class MyTestCase(unittest.TestCase):
         self.assertIs(arguments["trajectories"], data)
         self.assertEqual(RangeType.LONG_RANGE, arguments["range_type"])
         self.assertEqual(1000, arguments["resolution"])
-        self.assertFalse(arguments["add_utm"])
+        self.assertTrue(arguments["add_utm"])
+
+    @patch("app.app.create_cover_plots")
+    @patch("app.app.annotate_study_pickle")
+    def test_appspec_defaults_create_plots_and_always_request_utm(self, annotate, plots):
+        data = self._fixture("input4_LatLon.pickle")
+        annotate.return_value = data
+
+        def create_plots(collection, directory, range_type):
+            target = directory / "plots"
+            target.mkdir()
+            (target / "track.png").write_bytes(b"test plot")
+            return target
+
+        plots.side_effect = create_plots
+        with tempfile.TemporaryDirectory() as artifacts_dir:
+            with patch.dict(os.environ, {"APP_ARTIFACTS_DIR": artifacts_dir}):
+                # A stale addUtm setting cannot disable mandatory coordinates.
+                self.sut.execute(data, {"addUtm": "false"})
+            self.assertEqual(["plots.zip"], [p.name for p in Path(artifacts_dir).iterdir()])
+            with ZipFile(Path(artifacts_dir) / "plots.zip") as archive:
+                self.assertEqual(["track.png"], archive.namelist())
+        self.assertTrue(annotate.call_args.kwargs["add_utm"])
+        self.assertEqual(RangeType.LONG_RANGE, annotate.call_args.kwargs["range_type"])
+        plots.assert_called_once()
 
     @patch("app.app.annotate_study_pickle")
     def test_all_generated_geotiffs_are_zipped(self, annotate):
@@ -142,8 +166,8 @@ class MyTestCase(unittest.TestCase):
                     data=data,
                     config={
                         "range_type": "local",
-                        "addUtm": "true",
-                        "keepGeoTiffs": "true",
+                        "plot": False,
+                        "keepGeoTiffs": True,
                     },
                 )
 
