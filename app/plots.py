@@ -4,7 +4,9 @@ import re
 
 import numpy as np
 import rasterio
+from matplotlib import dates as mdates
 from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.collections import LineCollection
 from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch
@@ -38,19 +40,44 @@ def create_cover_plots(collection, output_directory, range_type):
             # Natural Earth rasters store 0=water, 1=land before CMA remapping.
             if long_range:
                 values = np.ma.where(values == 1, 10, np.ma.where(values == 0, 80, values))
-            classified = np.ma.masked_all(values.shape)
+            classified = np.ma.masked_all(values.shape, dtype=np.uint8)
+            # Masked boolean indexing propagates the target's existing mask,
+            # leaving even matched cells invisible. Use ordinary boolean
+            # indices and exclude source nodata explicitly.
+            valid = ~np.ma.getmaskarray(values)
             for category, code in enumerate(codes):
-                classified[values == code] = category
+                classified[valid & (values.data == code)] = category
             fixes = trajectory.df.to_crs(raster.crs)
-            figure = Figure(figsize=(10, 7), layout="constrained")
+            figure = Figure(figsize=(10, 9), layout="constrained")
             FigureCanvasAgg(figure)
-            axes = figure.subplots()
+            axes, timeline = figure.subplots(2, 1, gridspec_kw={"height_ratios": [5, 1]})
             axes.imshow(classified, extent=plotting_extent(raster), cmap=cmap, norm=norm, interpolation="nearest")
             axes.scatter(fixes.geometry.x, fixes.geometry.y, s=6, c="black", label="Observed fixes")
             axes.set(title=str(trajectory.id), xlabel=f"X ({raster.crs})", ylabel=f"Y ({raster.crs})")
             handles = [Patch(color=color, label=classes[code]) for code, color in zip(codes, colors)]
             handles += [axes.collections[-1]]
             axes.legend(handles=handles, loc="upper left", bbox_to_anchor=(1, 1))
+            _draw_cover_timeline(timeline, trajectory.df, dict(zip(codes, colors)))
             figure.savefig(plots_directory / f"{index:04d}_{identifier}.png", dpi=150)
             figure.clear()
     return plots_directory
+
+
+def _draw_cover_timeline(axes, fixes, colors):
+    fixes = fixes.sort_index()
+    times = mdates.date2num(fixes.index.to_pydatetime())
+    # CMA annotations use the common terrain column in both range modes.
+    point_colors = [colors.get(code, "#888888") for code in fixes["terrain"]]
+    segments = [((start, 0), (end, 0)) for start, end in zip(times[:-1], times[1:])]
+    axes.add_collection(LineCollection(segments, colors=point_colors[:-1], linewidths=14))
+    axes.scatter(times, np.zeros(len(times)), c=point_colors, edgecolors="black",
+                 linewidths=0.4, s=12, zorder=3)
+    locator = mdates.AutoDateLocator(tz=fixes.index.tz)
+    axes.xaxis.set_major_locator(locator)
+    axes.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator, tz=fixes.index.tz))
+    axes.autoscale_view()
+    axes.set_ylim(-1, 1)
+    axes.set_yticks([])
+    zone = str(fixes.index.tz) if fixes.index.tz is not None else "input timestamps"
+    axes.set(xlabel=f"Time ({zone})", title="Land cover between fixes (class of preceding fix)")
+    axes.grid(axis="x", alpha=0.2)
